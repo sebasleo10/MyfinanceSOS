@@ -1,4 +1,4 @@
-const CACHE_NAME = 'myfinancesos-v3';
+const CACHE_NAME = 'myfinancesos-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,25 @@ const ASSETS = [
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './assets/icons/brand-glyph.svg',
+  './assets/icons/sync-icon.svg',
+  './assets/icons/check-icon.svg',
+  './assets/icons/plus-icon.svg',
+  './assets/icons/glyph-prox-sueldo.svg',
+  './assets/icons/glyph-deuda-total.svg',
+  './assets/icons/icon-pasaje.svg',
+  './assets/icons/icon-comida.svg',
+  './assets/icons/icon-sueldo.svg',
+  './assets/icons/icon-deuda.svg',
+  './assets/icons/star-empty.svg',
+  './assets/icons/nav-hoy-active.svg',
+  './assets/icons/nav-hoy.svg',
+  './assets/icons/nav-deudas-active.svg',
+  './assets/icons/nav-deudas.svg',
+  './assets/icons/nav-analisis-active.svg',
+  './assets/icons/nav-analisis.svg',
+  './assets/icons/nav-ajustes-active.svg',
+  './assets/icons/nav-ajustes.svg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -33,7 +52,6 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Always bypass cache for Google Apps Script API calls
   if (url.hostname.includes('script.google.com') || url.hostname.includes('googleusercontent.com')) {
     return;
   }
