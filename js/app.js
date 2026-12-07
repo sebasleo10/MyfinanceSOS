@@ -42,7 +42,7 @@ function applyTheme() {
   document.documentElement.setAttribute('data-theme', theme);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'light' ? '#F3F1EB' : '#131212');
+    metaTheme.setAttribute('content', theme === 'light' ? '#F5F4EE' : '#0D0D0D');
   }
 }
 
