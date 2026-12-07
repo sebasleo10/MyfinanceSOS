@@ -100,7 +100,7 @@ function scanBankEmails() {
           parsed.account,
           parsed.note,
           parsed.isRisk ? 'TRUE' : 'FALSE',
-          new Date().toISOString(),
+          parsed.emailTimestamp || new Date().toISOString(),
         ]);
         existingIds[msgId] = true;
         added++;
@@ -132,9 +132,13 @@ function parseBankEmail_(msg) {
   const fullText = (subject + ' ' + body);
   const lower = fullText.toLowerCase();
 
-  // Ignorar correos promocionales o códigos OTP sin monto
-  if (/código de verificación|clave dinámica|token digital|estado de cuenta disponible|promoción|descuento exclusivo/i.test(fullText) &&
-      !/monto|importe|s\/\s*\d|pen\s*\d/i.test(fullText)) {
+  // Ignorar correos promocionales, rechazados o códigos OTP
+  if (/código de verificación|clave dinámica|token digital|estado de cuenta disponible|promoci[oó]n|descuento|dscto\.?|cashback|sorteo|gana\s+|beneficio|aprovecha|cup[oó]n|🎁|se rechaz[oó]|rechazad[oa]|denegad[oa]|fondos insuficientes|operaci[oó]n fallida|no pudo ser procesada|actualiza tus datos|términos y condiciones/i.test(fullText)) {
+    return null;
+  }
+
+  // Requerir señal real de transacción completada
+  if (!/constancia|consumo|compra aprobada|realizaste un consumo|realizaste una compra|pago de servicio|transferencia|yapeaste|te yape[oó]|plineaste|retiro|abono en cuenta|dep[oó]sito recibido|operaci[oó]n exitosa|pago exitoso/i.test(fullText)) {
     return null;
   }
 
@@ -169,23 +173,24 @@ function parseBankEmail_(msg) {
   const isIncome = /recibiste|te yapeó|abono en cuenta|depósito recibido|te transfirió|pago de haberes/i.test(lower);
   const type = isIncome ? 'income' : 'expense';
 
-  // 4. Extraer comercio / contraparte
+  // 4. Extraer comercio / contraparte / empresa de servicio
   let merchant = '';
   const merchantPatterns = [
-    /(?:comercio|establecimiento|empresa|en el comercio|consumo en)\s*[:\-]?\s*([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ*.\-\/\s]{2,42}?)(?=\s+(?:fecha|hora|monto|importe|tarjeta|cuenta|operaci|por\s+s\/|el\s+\d|$))/i,
-    /(?:yapeaste a|transferiste a|pagaste a|destino|beneficiario)\s*[:\-]?\s*([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ*.\-\s]{2,40}?)(?=\s+(?:fecha|hora|monto|s\/|el\s+\d|$))/i,
+    /(?:empresa|servicio|entidad)\s*[:\-]\s*([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ*.\-\/\s]{2,42}?)(?=\s+(?:fecha|hora|monto|importe|c[oó]digo|n[uú]mero|cuenta|tarjeta|operaci|s\/|$))/i,
+    /(?:comercio|establecimiento|en el comercio|consumo en)\s*[:\-]?\s*([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ*.\-\/\s]{2,42}?)(?=\s+(?:fecha|hora|monto|importe|tarjeta|cuenta|n[uú]mero|operaci|por\s+s\/|el\s+\d|$))/i,
+    /(?:yapeaste a|transferiste a|pagaste a|destino|beneficiario)\s*[:\-]?\s*([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ*.\-\s]{2,40}?)(?=\s+(?:fecha|hora|monto|n[uú]mero|s\/|el\s+\d|$))/i,
     /(?:en)\s+([A-Z0-9][A-Z0-9*.\-\s]{2,34})(?=\s+(?:por|el|con|fecha|s\/))/,
   ];
 
   for (let k = 0; k < merchantPatterns.length; k++) {
     const m = fullText.match(merchantPatterns[k]);
     if (m && m[1] && m[1].trim().length >= 2) {
-      merchant = m[1].trim().replace(/\s+/g, ' ');
+      merchant = m[1].trim().replace(/^\*+|\*+$/g, '').replace(/\s+/g, ' ');
       break;
     }
   }
   if (!merchant) {
-    merchant = subject.slice(0, 42).trim() || (account === 'bbva' ? 'Operación BBVA' : 'Operación BCP');
+    merchant = subject.replace(/^ENVIO AUTOMATICO\s*-\s*/i, '').slice(0, 42).trim() || (account === 'bbva' ? 'Operación BBVA' : 'Operación BCP');
   }
 
   // 5. Detectar riesgo (apuestas/casinos) y autocategorizar
@@ -195,9 +200,11 @@ function parseBankEmail_(msg) {
 
   const dateObj = msg.getDate();
   const isoDate = Utilities.formatDate(dateObj, 'America/Lima', 'yyyy-MM-dd');
+  const emailTimestamp = dateObj.toISOString();
 
   return {
     date: isoDate,
+    emailTimestamp: emailTimestamp,
     type: type,
     amount: amount,
     merchant: merchant + currencyNote,
@@ -287,6 +294,25 @@ function doPost(e) {
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err) });
   }
+}
+
+/**
+ * Limpia la hoja y re-escanea los últimos días aplicando los filtros estrictos
+ */
+function resetSheetAndRescan() {
+  const sheet = getOrCreateSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.deleteRows(2, lastRow - 1);
+  }
+  const processedLabel = getOrCreateLabel_(CONFIG.PROCESSED_LABEL);
+  const labeled = GmailApp.search('label:' + CONFIG.PROCESSED_LABEL, 0, 100);
+  for (let i = 0; i < labeled.length; i++) {
+    labeled[i].removeLabel(processedLabel);
+  }
+  const added = scanBankEmails();
+  Logger.log('Re-escaneo limpio completado. Transacciones reales: ' + added);
+  return added;
 }
 
 function getOrCreateSheet_() {
