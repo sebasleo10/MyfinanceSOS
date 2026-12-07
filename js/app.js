@@ -527,6 +527,24 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// Handle 1-tap private Gmail sync link (#connect=base64) without exposing credentials to servers
+if (window.location.hash && window.location.hash.startsWith('#connect=')) {
+  try {
+    const raw = window.location.hash.slice('#connect='.length);
+    const decoded = JSON.parse(atob(decodeURIComponent(raw)));
+    if (decoded && decoded.u && decoded.t) {
+      state.sync.appsScriptUrl = decoded.u;
+      state.sync.secretToken = decoded.t;
+      if (!state.sync.balanceAnchorIso) {
+        state.sync.balanceAnchorIso = new Date().toISOString();
+      }
+      saveState(state);
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      showToast('✓ Gmail conectado automáticamente');
+    }
+  } catch {}
+}
+
 // Handle iOS Home Screen Shortcut actions (?action=add or ?action=sos)
 const params = new URLSearchParams(window.location.search);
 render();

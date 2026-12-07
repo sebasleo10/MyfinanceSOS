@@ -49,7 +49,7 @@ export async function pullFromGmailSync(state) {
   const sep = url.includes('?') ? '&' : '?';
   const endpoint = `${url}${sep}action=list&token=${encodeURIComponent(token)}`;
 
-  const res = await fetch(endpoint, { method: 'GET' });
+  const res = await fetch(endpoint, { method: 'GET', credentials: 'omit' });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
@@ -91,14 +91,20 @@ export async function pullFromGmailSync(state) {
     existingIds.add(extId);
     added++;
 
-    // Adjust cash balance or Tarjeta iO balance automatically for newly imported email transactions
-    if (tx.type === 'income') {
-      state.profile.cashBalance = +(state.profile.cashBalance + tx.amount).toFixed(2);
-    } else if (tx.account === 'tarjeta_io') {
-      const io = state.debts.find((d) => d.id === 'tarjeta_io');
-      if (io) io.balance = +(io.balance + tx.amount).toFixed(2);
-    } else {
-      state.profile.cashBalance = +(state.profile.cashBalance - tx.amount).toFixed(2);
+    // Only adjust live balance for transactions AFTER the user's starting checkpoint
+    // (older imported history still feeds charts & Habit Learning without distorting today's S/ 94.00)
+    const baselineTs = state.sync.balanceAnchorIso || state.createdAt || '2026-12-07T16:20:00.000Z';
+    const isAfterBaseline = (tx.createdAt || '') > baselineTs;
+
+    if (isAfterBaseline) {
+      if (tx.type === 'income') {
+        state.profile.cashBalance = +(state.profile.cashBalance + tx.amount).toFixed(2);
+      } else if (tx.account === 'tarjeta_io') {
+        const io = state.debts.find((d) => d.id === 'tarjeta_io');
+        if (io) io.balance = +(io.balance + tx.amount).toFixed(2);
+      } else {
+        state.profile.cashBalance = +(state.profile.cashBalance - tx.amount).toFixed(2);
+      }
     }
 
     if (isRisk) {
@@ -127,6 +133,7 @@ export async function pushTransactionToCloud(state, tx) {
     await fetch(url, {
       method: 'POST',
       mode: 'no-cors',
+      credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'add',
