@@ -10,10 +10,19 @@ export function loadState() {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw);
     const base = createInitialState();
+    const mergedProfile = { ...base.profile, ...(parsed.profile || {}) };
+    // Smooth one-time migration to Dimensional Obsidian dark default (preserves all user data)
+    if (!parsed.profile?.designVersion || parsed.profile.designVersion < 2) {
+      mergedProfile.theme = 'dark';
+      mergedProfile.designVersion = 2;
+      if (mergedProfile.modeLabel === 'Sin clases (Modo Ahorro)') {
+        mergedProfile.modeLabel = 'Sin clases · Modo Ahorro';
+      }
+    }
     return {
       ...base,
       ...parsed,
-      profile: { ...base.profile, ...(parsed.profile || {}) },
+      profile: mergedProfile,
       recovery: { ...base.recovery, ...(parsed.recovery || {}) },
       sync: { ...base.sync, ...(parsed.sync || {}) },
       debts: Array.isArray(parsed.debts) && parsed.debts.length ? parsed.debts : base.debts,

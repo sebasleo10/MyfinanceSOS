@@ -6,14 +6,14 @@
 export const STORAGE_KEY = 'myfinancesos_state_v1';
 
 export const CATEGORIES = [
-  { id: 'transporte', label: 'Transporte', color: '#0284C7', icon: 'bus', variable: true },
-  { id: 'comida', label: 'Comida', color: '#EA580C', icon: 'utensils', variable: true },
-  { id: 'salidas', label: 'Salidas / Ocio', color: '#9333EA', icon: 'coffee', variable: true },
-  { id: 'suscripciones', label: 'Suscripciones', color: '#4F46E5', icon: 'repeat', variable: false },
-  { id: 'deuda', label: 'Pago de Deuda', color: '#0F766E', icon: 'shield-check', variable: false },
-  { id: 'personal', label: 'Personal / Varios', color: '#64748B', icon: 'bag', variable: true },
-  { id: 'riesgo', label: 'Alerta de Impulso', color: '#E11D48', icon: 'alert', variable: true },
-  { id: 'ingreso', label: 'Ingreso / Sueldo', color: '#059669', icon: 'wallet', variable: false },
+  { id: 'transporte', label: 'Transporte', color: '#8FA89B', icon: 'bus', variable: true },
+  { id: 'comida', label: 'Comida', color: '#C8A773', icon: 'utensils', variable: true },
+  { id: 'salidas', label: 'Salidas / Ocio', color: '#D8D4C7', icon: 'coffee', variable: true },
+  { id: 'suscripciones', label: 'Suscripciones', color: '#9A958C', icon: 'repeat', variable: false },
+  { id: 'deuda', label: 'Pago de Deuda', color: '#F5F3E8', icon: 'shield-check', variable: false },
+  { id: 'personal', label: 'Personal / Varios', color: '#68645D', icon: 'bag', variable: true },
+  { id: 'riesgo', label: 'Alerta de Impulso', color: '#D46A5E', icon: 'alert', variable: true },
+  { id: 'ingreso', label: 'Ingreso / Sueldo', color: '#8FA89B', icon: 'wallet', variable: false },
 ];
 
 export const ACCOUNTS = [
@@ -43,9 +43,10 @@ export function createInitialState() {
       paydayEnd: 741.00,
       weeklyBudget: 40.00,
       weeklyTransportRef: 10.00,
-      modeLabel: 'Sin clases (Modo Ahorro)',
+      modeLabel: 'Sin clases · Modo Ahorro',
       usdExchangeRate: 3.78,
-      theme: 'light', // 'light' | 'dark'
+      theme: 'dark', // 'dark' (Dimensional default) | 'light'
+      designVersion: 2,
     },
     recovery: {
       cleanStartDate: '2026-12-07',
@@ -140,6 +141,18 @@ export function createInitialState() {
       lastSyncCount: 0,
       autoSyncOnOpen: true,
     },
+  };
+}
+
+export function splitPEN(amount) {
+  const num = Number(amount) || 0;
+  const sign = num < 0 ? '-' : '';
+  const fixed = Math.abs(num).toFixed(2);
+  const [intRaw, dec] = fixed.split('.');
+  const intFmt = Number(intRaw).toLocaleString('es-PE');
+  return {
+    intPart: `${sign}S/\u00A0${intFmt}`,
+    decPart: `.${dec}`,
   };
 }
 

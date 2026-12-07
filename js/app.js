@@ -1,10 +1,11 @@
 /**
- * MyfinanceSOS — Controlador principal de la PWA
+ * MyfinanceSOS — Controlador principal de la PWA (Sistema Visual Dimensional)
  */
 
 import { createInitialState, detectRiskText, formatPEN, toLocalISODate } from './data.js';
 import { loadState, saveState, pullFromGmailSync, pushTransactionToCloud, exportBackupJSON } from './sync.js';
 import {
+  renderTopSubbar,
   renderHoyTab,
   renderDeudasTab,
   renderAnalisisTab,
@@ -19,12 +20,13 @@ import {
 
 let state = loadState();
 let activeTab = 'hoy';
+let hoySubTab = 'resumen';
 let breathTimer = null;
 let cachedAppsScript = null;
 
 const mainEl = document.getElementById('main-content');
+const subbarEl = document.getElementById('top-subbar');
 const modalRoot = document.getElementById('modal-root');
-const subtitleEl = document.getElementById('top-subtitle');
 const syncBtn = document.getElementById('btn-sync');
 const toastEl = document.getElementById('toast');
 
@@ -36,28 +38,23 @@ function showToast(message) {
 }
 
 function applyTheme() {
-  document.documentElement.setAttribute('data-theme', state.profile.theme || 'light');
+  const theme = state.profile.theme === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', state.profile.theme === 'dark' ? '#0B0F14' : '#0F766E');
+    metaTheme.setAttribute('content', theme === 'light' ? '#F3F1EB' : '#131212');
   }
 }
 
 function render() {
   applyTheme();
-  const titles = {
-    hoy: 'Control diario y escudo financiero',
-    deudas: 'Mapa hacia Deuda S/ 0',
-    analisis: 'Gráficos y aprendizaje de hábitos',
-    ajustes: 'Gmail automático y preferencias',
-  };
-  subtitleEl.textContent = titles[activeTab] || 'Control financiero';
+  subbarEl.innerHTML = renderTopSubbar(activeTab, hoySubTab);
 
   document.querySelectorAll('.tab-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === activeTab);
   });
 
-  if (activeTab === 'hoy') mainEl.innerHTML = renderHoyTab(state);
+  if (activeTab === 'hoy') mainEl.innerHTML = renderHoyTab(state, hoySubTab);
   else if (activeTab === 'deudas') mainEl.innerHTML = renderDeudasTab(state);
   else if (activeTab === 'analisis') mainEl.innerHTML = renderAnalisisTab(state);
   else mainEl.innerHTML = renderAjustesTab(state);
@@ -79,7 +76,7 @@ function closeModal() {
   modalRoot.setAttribute('aria-hidden', 'true');
   setTimeout(() => {
     if (!modalRoot.classList.contains('open')) modalRoot.innerHTML = '';
-  }, 280);
+  }, 260);
 }
 
 function startBreathing() {
@@ -134,9 +131,9 @@ async function runGmailSync(silent = false) {
     const res = await pullFromGmailSync(state);
     render();
     if (!silent) {
-      showToast(res.added > 0 ? `✓ ${res.added} movimiento(s) importado(s) de Gmail` : 'Gmail al día · Sin movimientos nuevos');
+      showToast(res.added > 0 ? `${res.added} movimiento(s) importado(s) de Gmail` : 'Gmail al día · Sin movimientos nuevos');
     } else if (res.added > 0) {
-      showToast(`📩 ${res.added} movimiento(s) nuevos desde Gmail`);
+      showToast(`${res.added} movimiento(s) nuevos desde Gmail`);
     }
     if (res.riskAlerts && res.riskAlerts.length > 0) {
       openModal(renderSOSModal(state, res.riskAlerts[0]), startBreathing);
@@ -188,7 +185,6 @@ function deleteTransaction(id) {
   const idx = state.transactions.findIndex((t) => t.id === id);
   if (idx === -1) return;
   const tx = state.transactions[idx];
-  // Revert balance effect
   if (tx.type === 'income') {
     state.profile.cashBalance = +(state.profile.cashBalance - tx.amount).toFixed(2);
   } else if (tx.account === 'tarjeta_io') {
@@ -219,7 +215,7 @@ async function fetchAppsScriptSource() {
       return cachedAppsScript;
     }
   } catch {}
-  return '// Abre el archivo google-apps-script/Code.gs en tu repositorio de GitHub para copiarlo completo.';
+  return '// Abre google-apps-script/Code.gs en tu repositorio de GitHub para copiarlo completo.';
 }
 
 /* =========================================================================
@@ -231,10 +227,6 @@ document.querySelectorAll('.tab-item').forEach((btn) => {
     render();
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
-});
-
-document.getElementById('btn-quick-add').addEventListener('click', () => {
-  openModal(renderQuickAddModal(), bindQuickAddForm);
 });
 
 document.getElementById('btn-sos-open').addEventListener('click', () => {
@@ -311,7 +303,7 @@ function bindDebtPayForm() {
     saveState(state);
     closeModal();
     render();
-    showToast(debt.balance === 0 ? `🎉 ¡${debt.name} liquidada al 100%!` : `✓ Abonaste ${formatPEN(applied)} a ${debt.name}`);
+    showToast(debt.balance === 0 ? `${debt.name} liquidada al 100%` : `Abonaste ${formatPEN(applied)} a ${debt.name}`);
   });
 }
 
@@ -350,18 +342,26 @@ document.addEventListener('click', async (e) => {
 
   if (action === 'close-modal') {
     closeModal();
+  } else if (action === 'open-quick-add') {
+    openModal(renderQuickAddModal(), bindQuickAddForm);
   } else if (action === 'open-sos') {
     openModal(renderSOSModal(state), startBreathing);
   } else if (action === 'go-tab') {
     activeTab = target.dataset.tab || 'hoy';
     render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  } else if (action === 'set-hoy-subtab') {
+    hoySubTab = target.dataset.subtab === 'movimientos' ? 'movimientos' : 'resumen';
+    activeTab = 'hoy';
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
   } else if (action === 'daily-checkin') {
     const today = toLocalISODate();
     if (!state.recovery.checkInDates.includes(today)) {
       state.recovery.checkInDates.push(today);
       saveState(state);
       render();
-      showToast('💪 ¡Un día más firme! Sigue así.');
+      showToast('Check-in de hoy registrado');
     }
   } else if (action === 'quick-preset') {
     openModal(
@@ -389,7 +389,7 @@ document.addEventListener('click', async (e) => {
     });
     closeModal();
     render();
-    showToast(`💰 +${formatPEN(amt)} sumado a tu saldo disponible`);
+    showToast(`+${formatPEN(amt)} sumado a tu saldo disponible`);
   } else if (action === 'delete-tx') {
     deleteTransaction(target.dataset.id);
   } else if (action === 'open-debt-pay') {
@@ -429,7 +429,7 @@ document.addEventListener('click', async (e) => {
     state.dismissedHabits.push(target.dataset.key);
     saveState(state);
     render();
-    showToast(`"${target.dataset.name}" guardado como gasto habitual`);
+    showToast(`"${target.dataset.name}" guardado como habitual`);
   } else if (action === 'dismiss-habit') {
     state.dismissedHabits.push(target.dataset.key);
     saveState(state);
@@ -464,9 +464,9 @@ document.addEventListener('click', async (e) => {
     const code = await fetchAppsScriptSource();
     try {
       await navigator.clipboard.writeText(code);
-      showToast('✓ Código Code.gs copiado al portapapeles');
+      showToast('Código Code.gs copiado al portapapeles');
     } catch {
-      showToast('Abre google-apps-script/Code.gs en GitHub para copiarlo');
+      showToast('Abre google-apps-script/Code.gs en GitHub');
     }
   } else if (action === 'save-ally-config') {
     state.recovery.allyName = (document.getElementById('cfg-ally-name')?.value || '').trim() || 'Mi amiga de confianza';
@@ -474,7 +474,7 @@ document.addEventListener('click', async (e) => {
     state.recovery.cleanStartDate = document.getElementById('cfg-clean-date')?.value || state.recovery.cleanStartDate;
     saveState(state);
     render();
-    showToast('Contacto de apoyo actualizado ✓');
+    showToast('Contacto de apoyo actualizado');
   } else if (action === 'preset-mode') {
     const b = Number(target.dataset.budget) || 40;
     const lbl = target.dataset.label || '';
@@ -482,7 +482,7 @@ document.addEventListener('click', async (e) => {
     state.profile.modeLabel = lbl;
     saveState(state);
     render();
-    showToast(`Modo cambiado: ${lbl}`);
+    showToast(`Modo actualizado: ${lbl}`);
   } else if (action === 'save-profile-config') {
     state.profile.cashBalance = +Number(document.getElementById('cfg-cash')?.value || 0).toFixed(2);
     state.profile.weeklyBudget = +Number(document.getElementById('cfg-weekly')?.value || 40).toFixed(2);
@@ -491,9 +491,10 @@ document.addEventListener('click', async (e) => {
     state.profile.modeLabel = (document.getElementById('cfg-mode-label')?.value || '').trim() || 'Personal';
     saveState(state);
     render();
-    showToast('Perfil financiero guardado ✓');
+    showToast('Perfil financiero guardado');
   } else if (action === 'toggle-theme') {
-    state.profile.theme = state.profile.theme === 'dark' ? 'light' : 'dark';
+    state.profile.theme = state.profile.theme === 'light' ? 'dark' : 'light';
+    state.profile.designVersion = 2;
     saveState(state);
     render();
   } else if (action === 'export-backup') {
@@ -504,6 +505,7 @@ document.addEventListener('click', async (e) => {
       state = createInitialState();
       saveState(state);
       activeTab = 'hoy';
+      hoySubTab = 'resumen';
       render();
       showToast('Datos restaurados al estado inicial');
     }
@@ -512,7 +514,7 @@ document.addEventListener('click', async (e) => {
     saveState(state);
     closeModal();
     render();
-    showToast('🛡️ ¡Bien hecho! Un impulso superado vale oro.');
+    showToast('Impulso superado · Sigues firme');
   } else if (action === 'go-ally-settings') {
     closeModal();
     activeTab = 'ajustes';
@@ -527,7 +529,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Handle 1-tap private Gmail sync link (#connect=base64) without exposing credentials to servers
+// Handle 1-tap private Gmail sync link (#connect=base64)
 if (window.location.hash && window.location.hash.startsWith('#connect=')) {
   try {
     const raw = window.location.hash.slice('#connect='.length);
@@ -540,7 +542,7 @@ if (window.location.hash && window.location.hash.startsWith('#connect=')) {
       }
       saveState(state);
       history.replaceState(null, '', window.location.pathname + window.location.search);
-      showToast('✓ Gmail conectado automáticamente');
+      showToast('Gmail conectado automáticamente');
     }
   } catch {}
 }
